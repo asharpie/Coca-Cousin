@@ -799,8 +799,16 @@ _EMPTY_STATS: Dict = {
 
 
 def _data() -> Dict:
-    """Return cached data or an empty shell. Never blocks."""
+    """Return cached data or an empty shell. Lazy-loads from disk on first call."""
+    global _cache, _cache_ts
     if _cache:
+        return _cache
+    # Lazy-load from bundled disk cache (covers Vercel cold starts)
+    from modules.disk_cache import load as _disk_load
+    saved = _disk_load("ambush")
+    if saved and isinstance(saved, dict) and saved.get("stats"):
+        _cache = saved
+        _cache_ts = datetime.now()
         return _cache
     return {
         "incidents": [],

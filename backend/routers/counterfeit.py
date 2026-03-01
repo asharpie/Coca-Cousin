@@ -4,6 +4,7 @@ from modules.counterfeit_detector import (
     CounterfeitDetector, clear_cache, get_scan_status, background_scan,
 )
 import asyncio
+import os
 
 router = APIRouter(prefix="/counterfeit", tags=["Counterfeit Detection"])
 detector = CounterfeitDetector()
@@ -46,6 +47,11 @@ async def scan_marketplace(query: str = Query("Coca-Cola World Cup 2026")):
 @router.post("/rescan")
 async def rescan():
     """Clear cache and trigger background rescan, return immediately."""
+    if os.environ.get("VERCEL"):
+        return {
+            "status": "unavailable",
+            "message": "Live rescans are not available in serverless mode. Data shown is from the last cached scan.",
+        }
     clear_cache()
     asyncio.ensure_future(background_scan())
     return {

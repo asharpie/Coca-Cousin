@@ -2,6 +2,7 @@ from fastapi import APIRouter, Query
 from typing import Optional
 from modules import ambush_detector as ambush
 import asyncio
+import os
 
 router = APIRouter(prefix="/ambush", tags=["Ambush Marketing"])
 
@@ -45,6 +46,11 @@ async def scan_status():
 @router.post("/rescan")
 async def rescan():
     """Trigger a background rescan and return immediately."""
+    if os.environ.get("VERCEL"):
+        return {
+            "status": "unavailable",
+            "message": "Live rescans are not available in serverless mode. Data shown is from the last cached scan.",
+        }
     ambush.clear_cache()
     asyncio.ensure_future(ambush.background_scan())
     return {

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Query, BackgroundTasks
 from typing import Optional
 from modules import sentiment_monitor as sentiment
 import asyncio
+import os
 
 router = APIRouter(prefix="/sentiment", tags=["Sentiment Monitoring"])
 
@@ -72,6 +73,11 @@ async def scan_status():
 @router.post("/rescan")
 async def rescan():
     """Trigger a background rescan and return immediately."""
+    if os.environ.get("VERCEL"):
+        return {
+            "status": "unavailable",
+            "message": "Live rescans are not available in serverless mode. Data shown is from the last cached scan.",
+        }
     try:
         from modules import ai_engine
         ai_engine.reset_quota_flag()

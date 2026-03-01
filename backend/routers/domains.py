@@ -4,6 +4,7 @@ from modules.domain_monitor import (
     DomainMonitor, clear_cache, get_scan_status, background_scan,
 )
 import asyncio
+import os
 
 router = APIRouter(prefix="/domains", tags=["Domain Monitoring"])
 monitor = DomainMonitor()
@@ -30,6 +31,11 @@ async def scan_status():
 @router.post("/rescan")
 async def rescan_domains():
     """Trigger a background rescan, return immediately."""
+    if os.environ.get("VERCEL"):
+        return {
+            "status": "unavailable",
+            "message": "Live rescans are not available in serverless mode. Data shown is from the last cached scan.",
+        }
     clear_cache()
     asyncio.ensure_future(background_scan())
     return {

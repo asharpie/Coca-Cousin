@@ -657,7 +657,14 @@ class DomainMonitor:
 
     # ── Public API ────────────────────────────────────────────────────
     def get_all_flagged(self, status: Optional[str] = None) -> List[Dict]:
-        """Return cached flagged domains."""
+        """Return cached flagged domains. Lazy-loads from disk on first call."""
+        global _domain_cache, _cache_ts
+        if not _domain_cache:
+            from modules.disk_cache import load as _disk_load
+            saved = _disk_load("domains")
+            if saved and isinstance(saved, list) and len(saved) > 0:
+                _domain_cache = {d["domain"]: d for d in saved}
+                _cache_ts = time.time()
         domains = sorted(
             _domain_cache.values(),
             key=lambda x: x.get("risk_score", 0),
@@ -670,6 +677,13 @@ class DomainMonitor:
         return domains
 
     def get_summary_stats(self) -> Dict:
+        global _domain_cache, _cache_ts
+        if not _domain_cache:
+            from modules.disk_cache import load as _disk_load
+            saved = _disk_load("domains")
+            if saved and isinstance(saved, list) and len(saved) > 0:
+                _domain_cache = {d["domain"]: d for d in saved}
+                _cache_ts = time.time()
         ds = list(_domain_cache.values())
         if not ds:
             return {
