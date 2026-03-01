@@ -8,46 +8,75 @@ const client = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+// ── Client-side cache ─────────────────────────────────────────────
+// Avoids redundant cold-start requests when navigating between pages.
+// GET responses are cached in memory with a TTL; POST requests bypass cache.
+const _cache = new Map();
+const DEFAULT_TTL = 90_000;     // 90 seconds
+const SHORT_TTL   = 10_000;     // 10 seconds for scan-status
+
+function cacheKey(url, params) {
+  return url + (params ? '?' + new URLSearchParams(params).toString() : '');
+}
+
+function cachedGet(url, opts = {}) {
+  const key = cacheKey(url, opts.params);
+  const hit = _cache.get(key);
+  const ttl = url.includes('scan-status') ? SHORT_TTL : DEFAULT_TTL;
+  if (hit && Date.now() - hit.ts < ttl) {
+    return Promise.resolve(hit.data);
+  }
+  return client.get(url, opts).then(r => {
+    _cache.set(key, { data: r.data, ts: Date.now() });
+    // Keep cache from growing unbounded
+    if (_cache.size > 100) {
+      const oldest = _cache.keys().next().value;
+      _cache.delete(oldest);
+    }
+    return r.data;
+  });
+}
+
 // Dashboard
-export const fetchDashboard = () => client.get('/dashboard/overview').then(r => r.data);
+export const fetchDashboard = () => cachedGet('/dashboard/overview');
 
 // Counterfeit — data is always cached / instant; background scan handles heavy work
-export const fetchCounterfeitListings = (params) => client.get('/counterfeit/listings', { params }).then(r => r.data);
-export const fetchCounterfeitSummary = () => client.get('/counterfeit/summary').then(r => r.data);
+export const fetchCounterfeitListings = (params) => cachedGet('/counterfeit/listings', { params });
+export const fetchCounterfeitSummary = () => cachedGet('/counterfeit/summary');
 export const generateTakedown = (id) => client.post(`/counterfeit/takedown/${id}`).then(r => r.data);
-export const fetchOfficialProducts = () => client.get('/counterfeit/official-products').then(r => r.data);
-export const rescanMarketplaces = () => client.post('/counterfeit/rescan').then(r => r.data);
+export const fetchOfficialProducts = () => cachedGet('/counterfeit/official-products');
+export const rescanMarketplaces = () => { _cache.clear(); return client.post('/counterfeit/rescan').then(r => r.data); };
 export const scanMarketplace = (query) => client.get('/counterfeit/scan', { params: { query }, timeout: 120000 }).then(r => r.data);
-export const fetchCounterfeitScanStatus = () => client.get('/counterfeit/scan-status').then(r => r.data);
+export const fetchCounterfeitScanStatus = () => cachedGet('/counterfeit/scan-status');
 
 // Domains — data is always cached / instant; background scan handles heavy work
-export const fetchFlaggedDomains = (params) => client.get('/domains/flagged', { params }).then(r => r.data);
-export const fetchDomainsSummary = () => client.get('/domains/summary').then(r => r.data);
-export const fetchDomainReport = (id) => client.get(`/domains/report/${id}`).then(r => r.data);
+export const fetchFlaggedDomains = (params) => cachedGet('/domains/flagged', { params });
+export const fetchDomainsSummary = () => cachedGet('/domains/summary');
+export const fetchDomainReport = (id) => cachedGet(`/domains/report/${id}`);
 export const analyzeDomain = (domain) => client.get('/domains/analyze', { params: { domain }, timeout: 60000 }).then(r => r.data);
-export const scanDomains = () => client.get('/domains/scan').then(r => r.data);
-export const rescanDomains = () => client.post('/domains/rescan').then(r => r.data);
-export const fetchDomainScanStatus = () => client.get('/domains/scan-status').then(r => r.data);
+export const scanDomains = () => cachedGet('/domains/scan');
+export const rescanDomains = () => { _cache.clear(); return client.post('/domains/rescan').then(r => r.data); };
+export const fetchDomainScanStatus = () => cachedGet('/domains/scan-status');
 
 // Ambush Marketing — data is always cached / instant; background scan handles heavy work
-export const fetchAmbushIncidents = (params) => client.get('/ambush/incidents', { params }).then(r => r.data);
-export const fetchAmbushSummary = () => client.get('/ambush/summary').then(r => r.data);
-export const fetchAmbushTimeline = () => client.get('/ambush/timeline').then(r => r.data);
-export const fetchAmbushScanStatus = () => client.get('/ambush/scan-status').then(r => r.data);
-export const rescanAmbush = () => client.post('/ambush/rescan').then(r => r.data);
+export const fetchAmbushIncidents = (params) => cachedGet('/ambush/incidents', { params });
+export const fetchAmbushSummary = () => cachedGet('/ambush/summary');
+export const fetchAmbushTimeline = () => cachedGet('/ambush/timeline');
+export const fetchAmbushScanStatus = () => cachedGet('/ambush/scan-status');
+export const rescanAmbush = () => { _cache.clear(); return client.post('/ambush/rescan').then(r => r.data); };
 
 // Sentiment — data is always cached / instant; background scan handles heavy work
-export const fetchSentimentPosts = (params) => client.get('/sentiment/posts', { params }).then(r => r.data);
-export const fetchSentimentSummary = () => client.get('/sentiment/summary').then(r => r.data);
-export const fetchSentimentTimeseries = (hours) => client.get('/sentiment/timeseries', { params: { hours } }).then(r => r.data);
-export const fetchCrisisCheck = () => client.get('/sentiment/crisis').then(r => r.data);
-export const fetchLiveMatch = (match) => client.get('/sentiment/live-match', { params: { match } }).then(r => r.data);
-export const fetchTrending = () => client.get('/sentiment/trending').then(r => r.data);
-export const fetchFraudAlerts = () => client.get('/sentiment/fraud-alerts').then(r => r.data);
-export const fetchSecurityThreats = () => client.get('/sentiment/security-threats').then(r => r.data);
-export const fetchAISummary = () => client.get('/sentiment/ai-summary').then(r => r.data);
-export const fetchScanStatus = () => client.get('/sentiment/scan-status').then(r => r.data);
-export const rescanSentiment = () => client.post('/sentiment/rescan').then(r => r.data);
+export const fetchSentimentPosts = (params) => cachedGet('/sentiment/posts', { params });
+export const fetchSentimentSummary = () => cachedGet('/sentiment/summary');
+export const fetchSentimentTimeseries = (hours) => cachedGet('/sentiment/timeseries', { params: { hours } });
+export const fetchCrisisCheck = () => cachedGet('/sentiment/crisis');
+export const fetchLiveMatch = (match) => cachedGet('/sentiment/live-match', { params: { match } });
+export const fetchTrending = () => cachedGet('/sentiment/trending');
+export const fetchFraudAlerts = () => cachedGet('/sentiment/fraud-alerts');
+export const fetchSecurityThreats = () => cachedGet('/sentiment/security-threats');
+export const fetchAISummary = () => cachedGet('/sentiment/ai-summary');
+export const fetchScanStatus = () => cachedGet('/sentiment/scan-status');
+export const rescanSentiment = () => { _cache.clear(); return client.post('/sentiment/rescan').then(r => r.data); };
 
 // AI Chat
 export const sendChatMessage = (message, history = []) =>

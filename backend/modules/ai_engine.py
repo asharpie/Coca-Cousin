@@ -16,10 +16,10 @@ back to the existing keyword-based analysis.
 
 import os
 import json
+import math
 import hashlib
 import logging
 import asyncio
-import numpy as np
 from typing import List, Dict, Optional, Tuple
 from datetime import datetime
 
@@ -99,16 +99,20 @@ def _is_rate_limit_error(e: Exception) -> bool:
 #  EMBEDDINGS
 # ═══════════════════════════════════════════════════════════════════════
 
-_emb_cache: Dict[str, np.ndarray] = {}
+_emb_cache: Dict[str, List[float]] = {}
 
 
-async def embed_texts(texts: List[str]) -> List[np.ndarray]:
+def _zero_vec(dim: int = 1536) -> List[float]:
+    return [0.0] * dim
+
+
+async def embed_texts(texts: List[str]) -> List[List[float]]:
     """Batch-embed texts with text-embedding-3-small.  Cached by MD5."""
     client = _get_client()
     if not client:
-        return [np.zeros(1536) for _ in texts]
+        return [_zero_vec() for _ in texts]
 
-    results: List[Optional[np.ndarray]] = [None] * len(texts)
+    results: List[Optional[List[float]]] = [None] * len(texts)
     uncached_idx: List[int] = []
     uncached_txt: List[str] = []
 
@@ -129,7 +133,7 @@ async def embed_texts(texts: List[str]) -> List[np.ndarray]:
                 )
                 for j, datum in enumerate(resp.data):
                     idx = uncached_idx[batch_start + j]
-                    vec = np.array(datum.embedding, dtype=np.float32)
+                    vec = list(datum.embedding)
                     key = hashlib.md5(batch[j].encode()).hexdigest()
                     _emb_cache[key] = vec
                     results[idx] = vec
@@ -140,25 +144,27 @@ async def embed_texts(texts: List[str]) -> List[np.ndarray]:
                 for j in range(len(batch)):
                     idx = uncached_idx[batch_start + j]
                     if results[idx] is None:
-                        results[idx] = np.zeros(1536)
+                        results[idx] = _zero_vec()
 
     # fill any remaining None → zero vector
-    return [r if r is not None else np.zeros(1536) for r in results]
+    return [r if r is not None else _zero_vec() for r in results]
 
 
-def cosine_sim(a: np.ndarray, b: np.ndarray) -> float:
-    na, nb = np.linalg.norm(a), np.linalg.norm(b)
+def cosine_sim(a: List[float], b: List[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(x * x for x in b))
     if na == 0 or nb == 0:
         return 0.0
-    return float(np.dot(a, b) / (na * nb))
+    return dot / (na * nb)
 
 
 # ═══════════════════════════════════════════════════════════════════════
 #  REFERENCE VECTORS  (threat & fraud)
 # ═══════════════════════════════════════════════════════════════════════
 
-_threat_refs: Optional[List[Tuple[str, str, np.ndarray]]] = None
-_fraud_refs: Optional[List[Tuple[str, str, np.ndarray]]] = None
+_threat_refs: Optional[List[Tuple[str, str, List[float]]]] = None
+_fraud_refs: Optional[List[Tuple[str, str, List[float]]]] = None
 _refs_ready = False
 
 THREAT_REFERENCE_EXAMPLES: Dict[str, List[str]] = {

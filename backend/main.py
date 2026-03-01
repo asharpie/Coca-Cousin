@@ -6,11 +6,45 @@ import os
 import logging
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(name)s - %(message)s")
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import Response
 from config import settings
-from database import init_db
 from routers import counterfeit, domains, ambush, sentiment, dashboard, chat
+
+
+# ── Edge-cache middleware (Vercel CDN) ────────────────────────────────
+# Serves GET responses from Vercel's edge for `_CACHE_TTL` seconds,
+# eliminating Python cold-starts for repeat visitors.
+
+_CACHE_TTL = 120          # seconds — data refreshes every 2 min
+_SHORT_TTL = 10           # for fast-changing endpoints (scan-status)
+_NO_CACHE_PATHS = {"/api/v1/domains/analyze"}  # live probing, don't cache
+
+_SHORT_CACHE_SUFFIXES = ("/scan-status",)
+
+
+class EdgeCacheMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        response: Response = await call_next(request)
+        path = request.url.path.rstrip("/")
+
+        # Only cache GET requests that succeed
+        if request.method != "GET" or response.status_code >= 400:
+            return response
+
+        # Skip paths that should never be cached
+        if path in _NO_CACHE_PATHS:
+            return response
+
+        # Determine TTL
+        ttl = _SHORT_TTL if path.endswith(_SHORT_CACHE_SUFFIXES) else _CACHE_TTL
+
+        # CDN-Cache-Control tells Vercel's edge to cache; browser sees stale-while-revalidate
+        response.headers["Cache-Control"] = f"public, s-maxage={ttl}, stale-while-revalidate={ttl * 2}"
+        response.headers["CDN-Cache-Control"] = f"public, s-maxage={ttl}"
+        return response
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -27,6 +61,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Edge caching (must be added AFTER CORS so headers aren't stripped)
+app.add_middleware(EdgeCacheMiddleware)
+
 # Register routers
 app.include_router(dashboard.router, prefix=settings.API_PREFIX)
 app.include_router(counterfeit.router, prefix=settings.API_PREFIX)
@@ -38,7 +75,6 @@ app.include_router(chat.router, prefix=settings.API_PREFIX)
 
 @app.on_event("startup")
 def on_startup():
-    init_db()
     # Skip background scans in serverless — no persistent threads
     if os.environ.get("VERCEL"):
         return
