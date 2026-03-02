@@ -727,7 +727,16 @@ def _build_timeseries(posts: List[Dict], hours: int = 72) -> List[Dict]:
 async def scan_social_media() -> Dict:
     """Return cached data immediately.  If cache is empty, run scan inline
     (only happens on very first call; after that background refresh keeps it fresh)."""
+    global _cache, _cache_ts
     if _cache:
+        return _cache
+    # Try disk cache before falling through to a live scrape
+    from modules.disk_cache import load as _disk_load
+    saved = _disk_load("sentiment")
+    if saved and isinstance(saved, dict) and saved.get("stats"):
+        logger.info("Loaded sentiment data from disk cache (cold start)")
+        _cache = saved
+        _cache_ts = datetime.now()
         return _cache
     # First-ever call — no cached data yet; must wait
     return await _do_scan()

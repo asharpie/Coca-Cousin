@@ -46,8 +46,59 @@ export const fetchCounterfeitSummary = () => cachedGet('/counterfeit/summary');
 export const generateTakedown = (id) => client.post(`/counterfeit/takedown/${id}`).then(r => r.data);
 export const fetchOfficialProducts = () => cachedGet('/counterfeit/official-products');
 export const rescanMarketplaces = () => { _cache.clear(); return client.post('/counterfeit/rescan').then(r => r.data); };
+export const clearCounterfeitCache = () => { for (const k of _cache.keys()) { if (k.includes('/counterfeit/')) _cache.delete(k); } };
 export const scanMarketplace = (query) => client.get('/counterfeit/scan', { params: { query }, timeout: 120000 }).then(r => r.data);
-export const fetchCounterfeitScanStatus = () => cachedGet('/counterfeit/scan-status');
+export const fetchCounterfeitScanStatus = () => client.get('/counterfeit/scan-status').then(r => r.data);
+
+/**
+ * Stream a sub-category scan via SSE.  Calls `onResults(items, phase)` each
+ * time a batch arrives (phase = "cached" | "live") and `onDone(meta)` at the end.
+ * Returns an abort function.
+ */
+export function streamScanMarketplace(query, { onResults, onDone, onError }) {
+  const controller = new AbortController();
+  const url = `${API_BASE}/counterfeit/scan-stream?query=${encodeURIComponent(query)}`;
+
+  (async () => {
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        // Parse SSE frames from the buffer
+        const frames = buffer.split('\n\n');
+        buffer = frames.pop(); // keep incomplete frame in buffer
+
+        for (const frame of frames) {
+          if (!frame.trim()) continue;
+          let eventType = 'message';
+          let data = '';
+          for (const line of frame.split('\n')) {
+            if (line.startsWith('event: ')) eventType = line.slice(7).trim();
+            else if (line.startsWith('data: ')) data = line.slice(6);
+          }
+          if (!data) continue;
+          const parsed = JSON.parse(data);
+          if (eventType === 'cached' || eventType === 'live') {
+            onResults(parsed, eventType);
+          } else if (eventType === 'done') {
+            onDone?.(parsed);
+          }
+        }
+      }
+    } catch (err) {
+      if (err.name !== 'AbortError') onError?.(err);
+    }
+  })();
+
+  return () => controller.abort();
+}
 
 // Domains — data is always cached / instant; background scan handles heavy work
 export const fetchFlaggedDomains = (params) => cachedGet('/domains/flagged', { params });

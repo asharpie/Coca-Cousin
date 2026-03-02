@@ -91,7 +91,7 @@ export default function DomainMonitoring() {
   }
 
   return (
-    <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
+    <div className="p-4 sm:p-6 space-y-4 sm:space-y-6 max-w-[1600px] mx-auto">
       {/* Scan-in-progress banner */}
       {scanning && hasData && (
         <div className="flex items-center gap-2 px-4 py-2 rounded-lg bg-orange-500/10 border border-orange-500/20">
@@ -101,14 +101,14 @@ export default function DomainMonitoring() {
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="p-2 rounded-lg bg-orange-500/20">
-            <Globe className="w-6 h-6 text-orange-400" />
+            <Globe className="w-5 h-5 sm:w-6 sm:h-6 text-orange-400" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-gray-800">Fake Domain & Phishing Detection</h1>
-            <p className="text-sm text-gray-500">Live scanning via Certificate Transparency logs, RDAP & HTTP probing</p>
+            <h1 className="text-lg sm:text-xl font-bold text-gray-800">Fake Domain & Phishing Detection</h1>
+            <p className="text-xs sm:text-sm text-gray-500 hidden sm:block">Live scanning via Certificate Transparency logs, RDAP & HTTP probing</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -194,7 +194,7 @@ export default function DomainMonitoring() {
 
       {/* Stats */}
       {summary && (
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-3">
           <StatCard label="Domains Flagged" value={summary.total_flagged} color="text-orange-400" />
           <StatCard label="High Risk" value={summary.high_risk} color="text-red-400" />
           <StatCard label="Typosquats" value={summary.typosquats} color="text-yellow-400" />
@@ -209,14 +209,14 @@ export default function DomainMonitoring() {
           <div key={domain.id} className="glass-card rounded-xl overflow-hidden">
             {/* Header Row */}
             <div
-              className="flex items-center justify-between px-5 py-4 cursor-pointer hover:bg-gray-50"
+              className="flex flex-col sm:flex-row sm:items-center justify-between px-3 sm:px-5 py-3 sm:py-4 cursor-pointer hover:bg-gray-50 gap-2"
               onClick={() => setExpandedId(expandedId === domain.id ? null : domain.id)}
             >
-              <div className="flex items-center gap-4">
+              <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                 <RiskBadge score={domain.risk_score} />
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-gray-800 font-mono">{domain.domain}</h3>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-xs sm:text-sm font-bold text-gray-800 font-mono truncate">{domain.domain}</h3>
                     {domain.is_typosquat && (
                       <span className="px-1.5 py-0.5 bg-yellow-500/20 text-yellow-400 border border-yellow-500/30 rounded text-[10px] font-bold">
                         TYPOSQUAT
@@ -226,9 +226,9 @@ export default function DomainMonitoring() {
                   <p className="text-xs text-gray-500 mt-0.5">{domain.page_title}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 sm:gap-3 ml-auto sm:ml-0">
                 <StatusBadge status={domain.status} />
-                <div className="flex items-center gap-1.5 text-xs text-gray-500">
+                <div className="items-center gap-1.5 text-xs text-gray-500 hidden sm:flex">
                   {domain.has_ssl ? (
                     <Lock className="w-3 h-3 text-green-400" />
                   ) : (
@@ -246,7 +246,7 @@ export default function DomainMonitoring() {
 
             {/* Expanded Details */}
             {expandedId === domain.id && (
-              <div className="px-5 pb-4 border-t border-coke-border/50 pt-4">
+              <div className="px-3 sm:px-5 pb-3 sm:pb-4 border-t border-coke-border/50 pt-3 sm:pt-4">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {/* Risk Flags */}
                   <div>

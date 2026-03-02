@@ -1,9 +1,11 @@
 from fastapi import APIRouter, Query
+from fastapi.responses import StreamingResponse
 from typing import Optional
 from modules.counterfeit_detector import (
     CounterfeitDetector, clear_cache, get_scan_status, background_scan,
 )
 import asyncio
+import json
 import os
 
 router = APIRouter(prefix="/counterfeit", tags=["Counterfeit Detection"])
@@ -42,6 +44,31 @@ async def scan_marketplace(query: str = Query("Coca-Cola World Cup 2026")):
     """Trigger a fresh marketplace scan on eBay and Amazon."""
     results = await detector.scan_marketplace(query)
     return {"query": query, "results_count": len(results), "results": results}
+
+
+@router.get("/scan-stream")
+async def scan_marketplace_stream(query: str = Query("Coca-Cola World Cup 2026")):
+    """SSE endpoint — streams results progressively as they arrive.
+    
+    Events:
+      event: cached   — instant results from cache (data = JSON array)
+      event: live     — fresh results from one Amazon query (data = JSON array)
+      event: done     — scan complete (data = {total_sent, elapsed})
+    """
+    async def event_generator():
+        async for phase, payload in detector.scan_marketplace_stream(query):
+            data = json.dumps(payload, default=str)
+            yield f"event: {phase}\ndata: {data}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",  # disable nginx buffering
+        },
+    )
 
 
 @router.post("/rescan")

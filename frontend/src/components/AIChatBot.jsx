@@ -68,7 +68,7 @@ export default function AIChatBot() {
   };
 
   return (
-    <div className="glass-card rounded-xl flex flex-col h-full max-h-[420px] border border-indigo-200">
+    <div className="glass-card rounded-xl flex flex-col h-full max-h-[350px] sm:max-h-[420px] border border-indigo-200">
       {/* Header */}
       <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-200">
         <div className="relative">

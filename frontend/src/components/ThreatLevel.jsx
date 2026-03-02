@@ -33,15 +33,15 @@ export default function ThreatLevel({ level = 'medium' }) {
   const Icon = icons[level] || Shield;
   return (
     <div className={cn(
-      'rounded-xl p-5 border bg-gradient-to-br',
+      'rounded-xl p-3 sm:p-5 border bg-gradient-to-br',
       bgGradients[level]
     )}>
-      <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">
+      <p className="text-[10px] sm:text-xs font-medium text-gray-500 uppercase tracking-wider mb-1 sm:mb-2">
         Overall Threat Level
       </p>
-      <div className="flex items-center gap-3">
-        <Icon className={cn('w-8 h-8', textColors[level])} />
-        <span className={cn('text-3xl font-black tracking-wide', textColors[level])}>
+      <div className="flex items-center gap-2 sm:gap-3">
+        <Icon className={cn('w-6 h-6 sm:w-8 sm:h-8', textColors[level])} />
+        <span className={cn('text-xl sm:text-3xl font-black tracking-wide', textColors[level])}>
           {labels[level]}
         </span>
       </div>

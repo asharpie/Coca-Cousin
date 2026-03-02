@@ -33,6 +33,17 @@ _last_scan_duration: float = 0.0
 _periodic_task: Optional[asyncio.Task] = None
 AUTO_REFRESH_INTERVAL = 900  # 15 minutes
 
+# Semaphore to limit concurrent Amazon requests (avoid rate-limiting)
+_amazon_semaphore: Optional[asyncio.Semaphore] = None
+AMAZON_MAX_CONCURRENT = 5  # max simultaneous Amazon requests
+
+
+def _get_amazon_semaphore() -> asyncio.Semaphore:
+    global _amazon_semaphore
+    if _amazon_semaphore is None:
+        _amazon_semaphore = asyncio.Semaphore(AMAZON_MAX_CONCURRENT)
+    return _amazon_semaphore
+
 
 def _get_lock() -> asyncio.Lock:
     global _scan_lock
@@ -423,19 +434,22 @@ def _first(lst):
 AMAZON_SEARCH_URL = "https://www.amazon.com/s"
 
 
-async def search_amazon(query: str, limit: int = 25) -> List[Dict[str, Any]]:
+async def search_amazon(query: str, limit: int = 25, source_query: str = "") -> List[Dict[str, Any]]:
     """Scrape Amazon search results for Coca-Cola merchandise."""
+    sem = _get_amazon_semaphore()
     try:
-        params = {"k": query, "ref": "nb_sb_noss"}
-        async with httpx.AsyncClient(
-            headers={**HEADERS, "Accept-Encoding": "gzip, deflate"},
-            timeout=15,
-            follow_redirects=True,
-        ) as client:
-            resp = await client.get(AMAZON_SEARCH_URL, params=params)
-            if resp.status_code != 200:
-                logger.warning("Amazon returned %s", resp.status_code)
-                return []
+        async with sem:
+            params = {"k": query, "ref": "nb_sb_noss"}
+            async with httpx.AsyncClient(
+                headers={**HEADERS, "Accept-Encoding": "gzip, deflate"},
+                timeout=20,
+                follow_redirects=True,
+            ) as client:
+                resp = await client.get(AMAZON_SEARCH_URL, params=params)
+
+        if resp.status_code != 200:
+            logger.warning("Amazon returned %s for '%s'", resp.status_code, query)
+            return []
 
         soup = BeautifulSoup(resp.text, "html.parser")
         results: List[Dict[str, Any]] = []
@@ -446,13 +460,23 @@ async def search_amazon(query: str, limit: int = 25) -> List[Dict[str, Any]]:
                 # ASIN (always present on Amazon result cards)
                 asin = card.get("data-asin", "")
 
-                # Title — try multiple selectors
-                title_el = (
-                    card.select_one("h2 a span")
-                    or card.select_one("h2 span")
-                    or card.select_one("h2")
-                )
-                title = title_el.get_text(strip=True) if title_el else None
+                # Title — Amazon uses TWO h2 elements per card:
+                #   h2[0] = brand name (e.g. "Coca-Cola")
+                #   h2[1] = actual product title (e.g. "Men's T-Shirt")
+                # Combine them for a full descriptive title.
+                all_h2s = card.select("h2")
+                title = None
+                if len(all_h2s) >= 2:
+                    brand = all_h2s[0].get_text(strip=True)
+                    product = all_h2s[1].get_text(strip=True)
+                    if product and product.lower().startswith(brand.lower()):
+                        title = product
+                    elif product:
+                        title = f"{brand} {product}"
+                    else:
+                        title = brand
+                elif all_h2s:
+                    title = all_h2s[0].get_text(strip=True)
                 if not title:
                     continue
 
@@ -525,6 +549,7 @@ async def search_amazon(query: str, limit: int = 25) -> List[Dict[str, Any]]:
                         "seller_rating": seller_rating,
                         "seller_reviews": review_count,
                         "is_authorized": False,
+                        "source_query": source_query or query,
                     })
             except Exception as exc:
                 logger.debug("Skipping Amazon card: %s", exc)
@@ -534,7 +559,7 @@ async def search_amazon(query: str, limit: int = 25) -> List[Dict[str, Any]]:
         return results
 
     except Exception as exc:
-        logger.error("Amazon search failed: %s", exc)
+        logger.error("Amazon search failed for '%s': %s", query, exc)
         return []
 
 
@@ -663,6 +688,74 @@ DEMO_MARKETPLACE_LISTINGS: List[Dict[str, Any]] = [
 ]
 
 
+# ── Category keywords & matching ──────────────────────────────────────────
+SUBCATEGORY_KEYWORDS: Dict[str, List[str]] = {
+    "shirt": ["shirt", "t-shirt", "tee", "jersey", "polo"],
+    "shirts": ["shirt", "t-shirt", "tee", "jersey", "polo"],
+    "hat": ["hat", "cap", "snapback", "beanie", "visor", "trucker"],
+    "hats": ["hat", "cap", "snapback", "beanie", "visor", "trucker"],
+    "bottle": ["bottle", "bottles"],
+    "bottles": ["bottle", "bottles"],
+    "mug": ["mug", "mugs", "cup", "tumbler", "drinkware"],
+    "mugs": ["mug", "mugs", "cup", "tumbler", "drinkware"],
+    "cup": ["cup", "cups", "mug", "tumbler"],
+    "cups": ["cup", "cups", "mug", "tumbler"],
+    "sign": ["sign", "signs", "neon", "tin sign", "metal sign", "wall art"],
+    "signs": ["sign", "signs", "neon", "tin sign", "metal sign", "wall art"],
+    "poster": ["poster", "posters", "wall art", "advertisement"],
+    "posters": ["poster", "posters", "wall art", "advertisement"],
+    "hoodie": ["hoodie", "hoodies", "sweatshirt", "pullover", "crewneck", "sweater"],
+    "hoodies": ["hoodie", "hoodies", "sweatshirt", "pullover", "sweater"],
+    "jacket": ["jacket", "jackets", "bomber", "windbreaker", "coat"],
+    "bag": ["bag", "bags", "backpack", "tote", "duffle"],
+    "bags": ["bag", "bags", "backpack", "tote", "duffle"],
+    "sticker": ["sticker", "stickers", "decal", "patch", "emblem"],
+    "stickers": ["sticker", "stickers", "decal", "patch"],
+    "toy": ["toy", "toys", "model", "die cast", "figurine"],
+    "toys": ["toy", "toys", "model", "die cast", "figurine"],
+    "vintage": ["vintage", "retro", "antique"],
+    "collectible": ["collectible", "collectibles", "memorabilia", "limited edition"],
+    "collectibles": ["collectible", "collectibles", "memorabilia", "limited edition"],
+    "world cup": ["world cup", "fifa", "soccer", "football"],
+    "fifa": ["fifa", "world cup", "soccer", "football"],
+    "cooler": ["cooler", "coolers", "mini fridge", "ice chest", "ice bucket"],
+    "keychain": ["keychain", "keychains", "key ring", "lanyard"],
+    "phone case": ["phone case", "iphone case", "phone cover"],
+    "coaster": ["coaster", "coasters", "drink coaster", "bar mat"],
+}
+
+
+def _title_matches_keywords(title: str, keywords: List[str]) -> bool:
+    """Check if a product title contains any of the keywords.
+
+    Uses word-boundary matching so 'cap' won't match 'capsule' and
+    'top' won't match 'stopwatch'.
+    Multi-word keywords (e.g. 'tin sign') use plain substring matching.
+    Also handles false-positive exclusions (e.g. 'cup' should not match 'World Cup').
+    """
+    title_lower = title.lower()
+
+    # Phrases that cause false positives for short keywords
+    _FALSE_POSITIVE_PHRASES = {
+        "cup": ["world cup"],
+    }
+
+    for kw in keywords:
+        if " " in kw:
+            # Multi-word: substring is fine
+            if kw in title_lower:
+                return True
+        else:
+            # Single word: use word boundaries
+            check_text = title_lower
+            # Remove known false-positive phrases before checking
+            for phrase in _FALSE_POSITIVE_PHRASES.get(kw, []):
+                check_text = check_text.replace(phrase, "")
+            if re.search(r"\b" + re.escape(kw) + r"\b", check_text):
+                return True
+    return False
+
+
 # ── Matching helpers ──────────────────────────────────────────────────────
 def _best_official_match(
     listing_title: str, official_products: List[Dict]
@@ -782,6 +875,17 @@ class CounterfeitDetector:
         3. Match & score each listing for counterfeit risk
         """
         cached = _get_cached("flagged_listings")
+
+        # On cold start (especially Vercel serverless), load from disk cache
+        # before attempting a live scrape that may fail from cloud IPs.
+        if cached is None:
+            from modules.disk_cache import load as _disk_load, save as _disk_save
+            saved = _disk_load("counterfeit")
+            if saved and isinstance(saved, list) and len(saved) > 0:
+                logger.info("Loaded %d listings from disk cache (cold start)", len(saved))
+                _set_cached("flagged_listings", saved)
+                cached = saved
+
         if cached is None:
             official_products = await scrape_coca_cola_store()
             marketplace_listings = await self._search_all_marketplaces()
@@ -844,85 +948,51 @@ class CounterfeitDetector:
     async def scan_marketplace(self, query: str) -> List[Dict]:
         """Run a targeted marketplace scan for a Coca-Cola sub-category.
         
-        The query is always combined with 'Coca-Cola' to keep results
-        brand-specific. Multiple query variants are searched for coverage.
+        Strategy:
+        1. First, filter the existing cached/disk data by query keywords
+           for an instant partial result.
+        2. Then fire a small number of live Amazon searches (max 3 queries)
+           to find additional listings.
+        3. Merge, deduplicate, score, and return.
+        
+        NOTE: This is a one-off search — results are returned directly
+        without overwriting the main flagged_listings cache or disk data.
         """
-        # Clear cache to force fresh results
-        clear_cache()
-
         official_products = await scrape_coca_cola_store()
 
-        # Build many query variants to maximize coverage
         q = query.strip()
-        base_brands = ["Coca-Cola", "Coca Cola", "Coke"]
-
-        # Expand sub-category synonyms so e.g. "shirt" also searches
-        # "t-shirt", "tee", "jersey", "top" etc.
-        SUBCATEGORY_SYNONYMS = {
-            "shirt": ["shirt", "t-shirt", "tee", "tee shirt", "jersey", "top", "polo"],
-            "shirts": ["shirts", "t-shirts", "tees", "jerseys", "tops", "polos"],
-            "hat": ["hat", "cap", "snapback", "trucker hat", "beanie", "visor", "bucket hat"],
-            "hats": ["hats", "caps", "snapbacks", "beanies", "visors"],
-            "bottle": ["bottle", "glass bottle", "vintage bottle", "collectible bottle", "can"],
-            "bottles": ["bottles", "glass bottles", "vintage bottles", "cans"],
-            "mug": ["mug", "cup", "tumbler", "glass", "pint glass", "coffee mug"],
-            "mugs": ["mugs", "cups", "tumblers", "glasses", "drinkware"],
-            "cup": ["cup", "mug", "tumbler", "glass", "drinkware"],
-            "cups": ["cups", "mugs", "tumblers", "glasses", "drinkware"],
-            "sign": ["sign", "neon sign", "tin sign", "metal sign", "poster", "banner", "wall art"],
-            "signs": ["signs", "neon signs", "tin signs", "metal signs", "posters", "banners"],
-            "poster": ["poster", "print", "wall art", "advertisement", "sign", "framed print"],
-            "posters": ["posters", "prints", "wall art", "advertisements", "signs"],
-            "hoodie": ["hoodie", "sweatshirt", "pullover", "zip-up", "crewneck", "sweater"],
-            "hoodies": ["hoodies", "sweatshirts", "pullovers", "sweaters", "crewnecks"],
-            "jacket": ["jacket", "bomber jacket", "windbreaker", "varsity jacket", "coat"],
-            "bag": ["bag", "backpack", "tote bag", "duffle bag", "messenger bag", "fanny pack"],
-            "bags": ["bags", "backpacks", "tote bags", "duffle bags"],
-            "sticker": ["sticker", "decal", "vinyl sticker", "bumper sticker", "patch", "emblem"],
-            "stickers": ["stickers", "decals", "vinyl stickers", "patches"],
-            "toy": ["toy", "model", "truck", "die cast", "figurine", "miniature"],
-            "toys": ["toys", "models", "trucks", "die cast", "figurines"],
-            "vintage": ["vintage", "retro", "antique", "classic", "old", "rare", "original", "1950s 1960s 1970s"],
-            "collectible": ["collectible", "memorabilia", "rare", "limited edition", "collector item"],
-            "collectibles": ["collectibles", "memorabilia", "rare items", "limited editions"],
-            "world cup": ["World Cup", "FIFA", "World Cup 2026", "FIFA 2026", "soccer", "football", "World Cup merchandise"],
-            "fifa": ["FIFA", "World Cup", "FIFA 2026", "World Cup 2026", "soccer", "football"],
-            "cooler": ["cooler", "mini fridge", "ice chest", "ice bucket", "beverage cooler"],
-            "keychain": ["keychain", "key ring", "lanyard", "key fob", "badge", "pin"],
-            "phone case": ["phone case", "iPhone case", "Samsung case", "phone cover"],
-            "coaster": ["coaster", "coaster set", "drink coaster", "bar mat"],
-        }
-
-        # Get expanded terms for this query
         q_lower = q.lower()
-        expanded_terms = SUBCATEGORY_SYNONYMS.get(q_lower, [q])
 
-        queries = []
-        for brand in base_brands:
-            for term in expanded_terms:
-                queries.append(f"{brand} {term}")
-        # Also add the raw query with brands in case it wasn't in the synonym map
-        if q_lower not in SUBCATEGORY_SYNONYMS:
-            for brand in base_brands:
-                queries.append(f"{brand} {q}")
+        # ── Step 1: Filter existing cached data for instant results ────
+        match_keywords = SUBCATEGORY_KEYWORDS.get(q_lower, [q_lower])
 
-        # Cap at 30 queries to stay reasonable
-        queries = list(dict.fromkeys(queries))[:30]  # dedupe + limit
-        logger.info("Sub-category scan '%s' expanded to %d queries", q, len(queries))
+        main_data = _get_cached("flagged_listings")
+        if not main_data:
+            from modules.disk_cache import load as _disk_load
+            main_data = _disk_load("counterfeit") or []
 
-        tasks = []
-        for variant in queries:
-            tasks.append(search_ebay(variant))
-            tasks.append(search_amazon(variant))
+        cached_matches = [
+            item for item in main_data
+            if _title_matches_keywords(item.get("product_title", ""), match_keywords)
+        ]
 
+        # ── Step 2: Small number of live searches for fresh data ───────
+        queries = [f"Coca-Cola {q}", f"Coca Cola {q}", f"Coke {q}"]
+        logger.info("Sub-category scan '%s': %d cached matches + %d live queries",
+                     q, len(cached_matches), len(queries))
+
+        tasks = [search_amazon(variant) for variant in queries]
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
-        raw: List[Dict] = []
+        raw: List[Dict] = list(cached_matches)
         for result in results:
             if isinstance(result, list):
-                raw.extend(result)
+                # Filter live results to only include items matching the category
+                for item in result:
+                    if _title_matches_keywords(item.get("product_title", ""), match_keywords):
+                        raw.append(item)
 
-        # Deduplicate by ASIN / URL
+        # Deduplicate by URL
         deduped: List[Dict] = []
         seen: set = set()
         for item in raw:
@@ -934,13 +1004,73 @@ class CounterfeitDetector:
                 deduped.append(item)
 
         scored = self._score_listings(deduped, official_products)
-        _set_cached("flagged_listings", scored)
-
-        # Persist to disk so data survives server restarts
-        from modules.disk_cache import save as _disk_save
-        _disk_save("counterfeit", scored)
-
+        logger.info("Sub-category scan '%s': %d final results", q, len(scored))
         return scored
+
+    async def scan_marketplace_stream(self, query: str):
+        """Progressive scan: yields (phase, results) tuples.
+
+        Phase 1 — "cached":  instant filtered results from disk/memory.
+        Phase 2 — "live":    each Amazon query result as it completes.
+        Phase 3 — "done":    final metadata.
+
+        Results are deduplicated and scored incrementally.
+        """
+        import time as _time
+        t0 = _time.monotonic()
+
+        official_products = await scrape_coca_cola_store()
+
+        q = query.strip()
+        q_lower = q.lower()
+
+        # Use module-level keyword map
+        match_keywords = SUBCATEGORY_KEYWORDS.get(q_lower, [q_lower])
+
+        main_data = _get_cached("flagged_listings")
+        if not main_data:
+            from modules.disk_cache import load as _disk_load
+            main_data = _disk_load("counterfeit") or []
+
+        cached_matches = [
+            item for item in main_data
+            if _title_matches_keywords(item.get("product_title", ""), match_keywords)
+        ]
+
+        # Track URLs we've already sent to avoid duplicates
+        seen: set = set()
+        for item in cached_matches:
+            key = item.get("product_url", "") or re.sub(r"\W+", " ", item["product_title"].lower()).strip()
+            seen.add(key)
+
+        # Phase 1: yield cached results immediately
+        scored_cached = self._score_listings(cached_matches, official_products)
+        yield ("cached", scored_cached)
+
+        # Phase 2: fire live Amazon queries and yield each as it finishes
+        queries = [f"Coca-Cola {q}", f"Coca Cola {q}", f"Coke {q}"]
+        logger.info("Streaming scan '%s': %d cached + %d live queries", q, len(scored_cached), len(queries))
+
+        for i, variant in enumerate(queries):
+            try:
+                results = await search_amazon(variant)
+                if not isinstance(results, list):
+                    continue
+                # Deduplicate and filter to only items matching the category
+                new_items = []
+                for item in results:
+                    key = item.get("product_url", "") or re.sub(r"\W+", " ", item["product_title"].lower()).strip()
+                    if key and key not in seen and _title_matches_keywords(item.get("product_title", ""), match_keywords):
+                        seen.add(key)
+                        new_items.append(item)
+                if new_items:
+                    scored_new = self._score_listings(new_items, official_products)
+                    yield ("live", scored_new)
+            except Exception as e:
+                logger.warning("Streaming scan query '%s' failed: %s", variant, e)
+
+        elapsed = round(_time.monotonic() - t0, 1)
+        yield ("done", {"total_sent": len(seen), "elapsed": elapsed})
 
     def calculate_risk_score(self, product: Dict) -> Dict:
         """Calculate counterfeit risk score for a single product."""
@@ -1076,7 +1206,7 @@ class CounterfeitDetector:
         tasks = []
         for query in self.SEARCH_QUERIES:
             tasks.append(search_ebay(query))
-            tasks.append(search_amazon(query))
+            tasks.append(search_amazon(query, source_query=query))
 
         results = await asyncio.gather(*tasks, return_exceptions=True)
 

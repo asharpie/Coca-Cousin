@@ -94,14 +94,14 @@ export default function AmbushMarketing() {
   const allBrands = summary?.by_brand ? Object.keys(summary.by_brand) : [];
 
   return (
-    <div className="space-y-6">
+    <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <ShieldAlert className="w-8 h-8 text-orange-500" />
+          <ShieldAlert className="w-6 h-6 sm:w-8 sm:h-8 text-orange-500" />
           <div>
-            <h1 className="text-2xl font-bold text-gray-800">Ambush Marketing Detection</h1>
-            <p className="text-gray-500 text-sm">Real-time monitoring of competitor brand activity near World Cup events</p>
+            <h1 className="text-lg sm:text-2xl font-bold text-gray-800">Ambush Marketing Detection</h1>
+            <p className="text-gray-500 text-xs sm:text-sm hidden sm:block">Real-time monitoring of competitor brand activity near World Cup events</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -145,7 +145,7 @@ export default function AmbushMarketing() {
 
       {/* Stats */}
       {summary && summary.total_incidents > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
           <StatCard
             label="Total Incidents"
             value={summary.total_incidents}
@@ -175,7 +175,7 @@ export default function AmbushMarketing() {
 
       {/* Charts + Brand Filters */}
       {hasData && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
           {/* Pie: By Brand */}
           {brandPieData.length > 0 && (
             <div className="bg-white border border-coke-border rounded-lg p-4">

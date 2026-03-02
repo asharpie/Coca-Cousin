@@ -110,7 +110,7 @@ export default function SentimentMonitoring() {
   // Show a full-page loading state while the very first scan hasn't produced data yet
   if (!hasData && !summary) {
     return (
-      <div className="p-6 max-w-[1600px] mx-auto">
+      <div className="p-4 sm:p-6 max-w-[1600px] mx-auto">
         <div className="flex items-center gap-3 mb-8">
           <div className="p-2 rounded-lg bg-green-500/20">
             <BarChart3 className="w-6 h-6 text-green-400" />
@@ -140,7 +140,7 @@ export default function SentimentMonitoring() {
   }
 
   return (
-    <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
+    <div className="p-4 sm:p-6 space-y-4 sm:space-y-6 max-w-[1600px] mx-auto">
       {/* Scan-in-progress banner */}
       {scanning && (
         <div className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-500/10 border border-blue-500/20">
@@ -152,14 +152,14 @@ export default function SentimentMonitoring() {
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="p-2 rounded-lg bg-green-500/20">
-            <BarChart3 className="w-6 h-6 text-green-400" />
+            <BarChart3 className="w-5 h-5 sm:w-6 sm:h-6 text-green-400" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-gray-800">AI-Powered Sentiment & Threat Monitoring</h1>
-            <p className="text-sm text-gray-400">
+            <h1 className="text-base sm:text-xl font-bold text-gray-800">AI-Powered Sentiment & Threat Monitoring</h1>
+            <p className="text-xs sm:text-sm text-gray-400 hidden sm:block">
               Live data from Reddit &amp; Google News — AI-powered fraud detection, threat assessment &amp; crisis analysis
             </p>
           </div>
@@ -351,7 +351,7 @@ export default function SentimentMonitoring() {
 
       {/* Stats */}
       {summary && (
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-8 gap-2 sm:gap-3">
           <StatCard label="Total Posts" value={formatNumber(summary.total_posts_analyzed)} color="text-blue-400" />
           <StatCard
             label="Positive"
@@ -401,7 +401,7 @@ export default function SentimentMonitoring() {
       </div>
 
       {/* Tabs: Posts / Fraud Alerts / Security / Crisis */}
-      <div className="flex gap-2 border-b border-coke-border/30 pb-2">
+      <div className="flex gap-1.5 sm:gap-2 border-b border-coke-border/30 pb-2 overflow-x-auto">
         {[
           { key: 'posts', label: 'All Posts', icon: MessageCircle },
           { key: 'fraud', label: `Fraud Alerts (${fraudAlerts.length})`, icon: ShieldAlert },
@@ -411,7 +411,7 @@ export default function SentimentMonitoring() {
           <button
             key={key}
             onClick={() => setTab(key)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-t text-xs font-medium transition-colors ${
+            className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-2 rounded-t text-[10px] sm:text-xs font-medium transition-colors whitespace-nowrap ${
               tab === key ? 'bg-coke-sky/15 text-gray-800' : 'text-gray-500 hover:text-gray-700'
             }`}
           >
@@ -421,9 +421,9 @@ export default function SentimentMonitoring() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4">
         {/* Main Content (left 2/3) */}
-        <div className="lg:col-span-2 glass-card rounded-xl p-5">
+        <div className="lg:col-span-2 glass-card rounded-xl p-3 sm:p-5">
           {tab === 'posts' && (
             <>
               <div className="flex items-center justify-between mb-4">

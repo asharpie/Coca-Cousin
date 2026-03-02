@@ -51,26 +51,28 @@ export default function Dashboard() {
                      data.sentiment.trend === 'down' ? 'text-red-400' : 'text-gray-400';
 
   return (
-    <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
+    <div className="p-4 sm:p-6 space-y-4 sm:space-y-6 max-w-[1600px] mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
         <div>
-          <h1 className="text-2xl font-black tracking-tight text-gray-800">
+          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-gray-800">
             Coca-Cousin Command Center
           </h1>
-          <p className="text-sm text-gray-500 mt-1">
+          <p className="text-xs sm:text-sm text-gray-500 mt-1">
             Real-time brand protection intelligence
           </p>
         </div>
-        <div className="text-right">
-          <p className="text-xs text-gray-400">Last updated</p>
-          <p className="text-xs text-gray-500">{new Date(data.last_updated).toLocaleString()}</p>
+        <div className="sm:text-right">
+          <p className="text-[10px] sm:text-xs text-gray-400">Last updated</p>
+          <p className="text-[10px] sm:text-xs text-gray-500">{new Date(data.last_updated).toLocaleString()}</p>
         </div>
       </div>
 
       {/* Top Row: Threat Level + Key Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <ThreatLevel level={data.threat_level} />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="col-span-2 lg:col-span-1">
+          <ThreatLevel level={data.threat_level} />
+        </div>
         <StatCard
           icon={ShieldAlert}
           label="Counterfeits Flagged"
@@ -78,26 +80,26 @@ export default function Dashboard() {
           subtitle={`${data.counterfeit.removed} removed · ${data.counterfeit.takedowns_sent} takedowns sent`}
           color="text-red-400"
         />
-        <StatCard
+        <div className="hidden sm:block"><StatCard
           icon={Globe}
           label="Phishing Domains"
           value={data.domains.total_flagged}
           subtitle={`${data.domains.high_risk} high risk · ${data.domains.new_this_week} new this week`}
           color="text-orange-400"
-        />
-        <StatCard
+        /></div>
+        <div className="hidden sm:block"><StatCard
           icon={Megaphone}
           label="Ambush Incidents"
           value={data.ambush.total_incidents}
           subtitle={`${data.ambush.critical} critical · ${formatNumber(data.ambush.total_reach)} total reach`}
           color="text-purple-400"
-        />
+        /></div>
       </div>
 
       {/* Second Row: Sentiment + Live Match */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 sm:gap-4">
         {/* Sentiment Chart */}
-        <div className="lg:col-span-2 glass-card rounded-xl p-5">
+        <div className="lg:col-span-2 glass-card rounded-xl p-4 sm:p-5">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-sm font-semibold text-gray-800">Sentiment Trend (48h)</h2>
@@ -150,7 +152,7 @@ export default function Dashboard() {
       </div>
 
       {/* Module Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
         {/* Counterfeit Module */}
         <Link to="/counterfeit" className="glass-card rounded-xl p-5 hover:border-coke-red/30 transition-colors group">
           <div className="flex items-center justify-between mb-3">
