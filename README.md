@@ -1,43 +1,20 @@
-# 🏆 Coca-Cola World Cup 2026 AI Command Center
+# 🏆 Coca-Cousin
 
-**AI-powered brand protection platform for Coca-Cola's FIFA World Cup 2026 sponsorship.**
+**AI-powered brand protection platform for Coca-Cola.**
 
 A full-stack prototype demonstrating four integrated AI modules for real-time brand protection: counterfeit detection, phishing domain monitoring, ambush marketing detection, and sentiment/crisis analysis — unified in an executive-ready command center dashboard.
-
----
-
-## 🖥️ Screenshots
-
-```
-┌──────────────────────────────────────────────────────────────┐
-│  COCA-COLA WORLD CUP AI COMMAND CENTER                       │
-├───────────────┬──────────────┬────────────────────────────────┤
-│ THREAT LEVEL  │ COUNTERFEITS │ SENTIMENT                      │
-│   🟡 MEDIUM   │ 12 flagged   │ 72% positive (▼ 3%)            │
-│               │ 1 removed    │ Trending: #CokeFIFA            │
-├───────────────┴──────────────┴────────────────────────────────┤
-│ PHISHING DOMAINS            │ AMBUSH MARKETING                │
-│ 8 flagged                   │ 7 incidents detected            │
-│ 1 takedown initiated        │ Pepsi ad flagged — Dallas       │
-├─────────────────────────────┴─────────────────────────────────┤
-│ LIVE MATCH FEED: USA vs Mexico — AT&T Stadium                 │
-│ Social volume: 45K mentions/hr | Sentiment: 68% positive      │
-│ ⚠ Spike in negative sentiment around halftime ad              │
-└───────────────────────────────────────────────────────────────┘
-```
 
 ---
 
 ## 📋 Four Modules
 
 ### Module 1: Counterfeit Merchandise Detection
-- Scans eBay and Amazon for unauthorized Coca-Cola World Cup products
+- Scans eBay and Amazon for unauthorized Coca-Cola products
 - AI computes image similarity against official product database
 - Multi-factor risk scoring: price anomaly, seller reputation, trademark usage
-- One-click DMCA takedown request generation
 
 ### Module 2: Fake Domain & Phishing Detection
-- Monitors newly registered domains containing Coca-Cola/FIFA brand terms
+- Monitors newly registered domains containing Coca-Cola brand terms
 - Typosquat detection using Levenshtein distance
 - TLD risk analysis, WHOIS data, SSL checks
 - AI content analysis identifying phishing and scam patterns
@@ -116,11 +93,7 @@ npm run dev
 
 ### Access the Application
 
-| URL | Description |
-|-----|-------------|
-| **http://localhost:5173** | 🖥️ Command Center Dashboard |
-| **http://localhost:8000** | ⚙️ Backend API |
-| **http://localhost:8000/docs** | 📖 Interactive API Documentation (Swagger) |
+CocaCousin.com
 
 ---
 
