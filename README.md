@@ -5,6 +5,10 @@
 A full-stack prototype demonstrating four integrated AI modules for real-time brand protection: counterfeit detection, phishing domain monitoring, ambush marketing detection, and sentiment/crisis analysis — unified in an executive-ready command center dashboard.
 
 ---
+### Access the Application
+
+[CocaCousin.com](https://cocacousin.com)
+---
 
 ## 📋 Four Modules
 
@@ -90,12 +94,6 @@ npm install
 # Start the dev server
 npm run dev
 ```
-
-### Access the Application
-
-CocaCousin.com
-
----
 
 ## 📁 Project Structure
 
